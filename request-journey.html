@@ -1,0 +1,1089 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Request Journey — Cosmic Infrastructure</title>
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #020510; font-family: -apple-system, 'SF Pro Display', 'Segoe UI', sans-serif; color: #fff; }
+canvas { position: fixed; top: 0; left: 0; display: block; }
+
+/* Labels */
+#labels { position: fixed; inset: 0; pointer-events: none; }
+.node-label { position: absolute; transform: translate(-50%, 0); text-align: center; pointer-events: none; }
+.node-label .title { font-size: 10px; font-weight: 700; letter-spacing: 0.15em; text-transform: uppercase; color: rgba(255,255,255,0.9); text-shadow: 0 0 10px rgba(0,229,255,0.7); }
+.node-label .sub { font-size: 8px; color: rgba(255,255,255,0.4); letter-spacing: 0.1em; margin-top: 2px; }
+
+/* Title */
+#title { position: fixed; top: 20px; left: 20px; z-index: 10; }
+#title h1 { font-size: 18px; font-weight: 800; background: linear-gradient(135deg, #00E5FF, #7C3AED); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; letter-spacing: -0.02em; }
+#title p { font-size: 9px; color: rgba(255,255,255,0.3); margin-top: 3px; letter-spacing: 0.18em; text-transform: uppercase; }
+
+/* Dashboard */
+#dashboard { position: fixed; top: 20px; right: 20px; width: 195px; background: rgba(2,5,16,0.88); border: 1px solid rgba(0,229,255,0.15); border-radius: 14px; padding: 16px; backdrop-filter: blur(24px); box-shadow: 0 0 60px rgba(0,229,255,0.04), 0 20px 60px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.04); z-index: 10; }
+#dashboard h3 { font-size: 8px; letter-spacing: 0.25em; text-transform: uppercase; color: rgba(0,229,255,0.55); margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid rgba(0,229,255,0.08); }
+.metric { margin-bottom: 12px; }
+.metric:last-child { margin-bottom: 0; }
+.metric-row { display: flex; justify-content: space-between; align-items: baseline; }
+.metric-label { font-size: 9px; color: rgba(255,255,255,0.4); letter-spacing: 0.05em; }
+.metric-value { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; transition: color 0.4s; }
+.metric-value.cyan { color: #00E5FF; }
+.metric-value.green { color: #00FFB3; }
+.metric-value.purple { color: #A855F7; }
+.metric-value.yellow { color: #FFD166; }
+.metric-value.red { color: #FF5A5F; }
+.metric-bar { height: 2px; background: rgba(255,255,255,0.04); border-radius: 1px; margin-top: 6px; overflow: hidden; }
+.metric-bar-fill { height: 100%; border-radius: 1px; transition: width 1s ease, background 0.4s; }
+
+/* Controls */
+#controls { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; z-index: 10; }
+.ctrl-btn { padding: 9px 18px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.12); background: rgba(2,5,16,0.9); color: rgba(255,255,255,0.7); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; cursor: pointer; transition: all 0.2s; backdrop-filter: blur(10px); white-space: nowrap; }
+.ctrl-btn:hover { transform: translateY(-2px); }
+.ctrl-btn:active { transform: translateY(0); }
+.ctrl-btn.hit:hover { border-color: #00FFB3; color: #00FFB3; box-shadow: 0 4px 20px rgba(0,255,179,0.12); }
+.ctrl-btn.miss:hover { border-color: #FFD166; color: #FFD166; box-shadow: 0 4px 20px rgba(255,209,102,0.12); }
+.ctrl-btn.fail:hover { border-color: #FF5A5F; color: #FF5A5F; box-shadow: 0 4px 20px rgba(255,90,95,0.12); }
+.ctrl-btn.auto-btn { border-color: rgba(168,85,247,0.3); }
+.ctrl-btn.auto-btn:hover, .ctrl-btn.auto-btn.active { border-color: #A855F7; color: #A855F7; box-shadow: 0 4px 20px rgba(168,85,247,0.12); }
+.ctrl-btn.auto-btn.active { background: rgba(168,85,247,0.1); }
+.ctrl-divider { width: 1px; height: 28px; background: rgba(255,255,255,0.08); }
+.key-hint { font-size: 8px; opacity: 0.4; margin-top: 2px; display: block; text-align: center; }
+
+/* Info Panel */
+#info-panel { position: fixed; top: 50%; left: 24px; transform: translateY(-50%); width: 255px; background: rgba(2,5,16,0.92); border: 1px solid rgba(124,58,237,0.25); border-radius: 16px; backdrop-filter: blur(24px); box-shadow: 0 0 80px rgba(124,58,237,0.06), 0 20px 60px rgba(0,0,0,0.6); transition: opacity 0.4s cubic-bezier(0.16,1,0.3,1), transform 0.4s cubic-bezier(0.16,1,0.3,1); opacity: 0; pointer-events: none; overflow: hidden; z-index: 10; }
+#info-panel.visible { opacity: 1; pointer-events: all; transform: translateY(-50%) translateX(0); }
+#info-panel-header { padding: 14px 18px; border-bottom: 1px solid rgba(255,255,255,0.05); display: flex; justify-content: space-between; align-items: center; }
+#info-panel-title { font-size: 13px; font-weight: 700; }
+#info-close { width: 22px; height: 22px; border-radius: 50%; background: rgba(255,255,255,0.06); border: none; color: rgba(255,255,255,0.5); cursor: pointer; font-size: 10px; display: flex; align-items: center; justify-content: center; transition: all 0.15s; }
+#info-close:hover { background: rgba(255,90,95,0.2); color: #FF5A5F; }
+#info-body { padding: 14px 18px; }
+.info-sec { margin-bottom: 13px; }
+.info-sec:last-child { margin-bottom: 0; }
+.info-sec h4 { font-size: 8px; letter-spacing: 0.18em; text-transform: uppercase; color: rgba(0,229,255,0.55); margin-bottom: 5px; }
+.info-sec p { font-size: 11px; line-height: 1.65; color: rgba(255,255,255,0.65); }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.tag { padding: 2px 8px; border-radius: 5px; background: rgba(124,58,237,0.15); border: 1px solid rgba(124,58,237,0.25); font-size: 9px; color: rgba(255,255,255,0.65); }
+
+/* Atlas */
+#atlas { position: fixed; bottom: 78px; right: 20px; width: 285px; background: rgba(2,5,16,0.92); border: 1px solid rgba(124,58,237,0.25); border-radius: 16px; backdrop-filter: blur(24px); box-shadow: 0 0 60px rgba(124,58,237,0.08), 0 20px 60px rgba(0,0,0,0.5); transition: all 0.35s cubic-bezier(0.16,1,0.3,1); overflow: hidden; z-index: 10; }
+#atlas-header { padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,0.05); display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; }
+#atlas-header:hover { background: rgba(255,255,255,0.02); }
+.atlas-orb { width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 33% 33%, #C084FC, #7C3AED 60%, #4C1D95); box-shadow: 0 0 20px rgba(168,85,247,0.45); flex-shrink: 0; animation: orbPulse 3s ease-in-out infinite; }
+@keyframes orbPulse { 0%,100%{ box-shadow: 0 0 20px rgba(168,85,247,0.4); } 50%{ box-shadow: 0 0 35px rgba(168,85,247,0.7), 0 0 60px rgba(168,85,247,0.2); } }
+#atlas-meta h4 { font-size: 12px; font-weight: 700; }
+#atlas-meta p { font-size: 9px; color: rgba(255,255,255,0.35); margin-top: 1px; }
+#atlas-chevron { margin-left: auto; font-size: 10px; color: rgba(255,255,255,0.3); transition: transform 0.3s; }
+#atlas.open #atlas-chevron { transform: rotate(180deg); }
+#atlas-body { max-height: 0; overflow: hidden; transition: max-height 0.4s cubic-bezier(0.16,1,0.3,1); }
+#atlas.open #atlas-body { max-height: 440px; }
+#atlas-msgs { height: 185px; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; scroll-behavior: smooth; }
+#atlas-msgs::-webkit-scrollbar { width: 2px; }
+#atlas-msgs::-webkit-scrollbar-thumb { background: rgba(124,58,237,0.3); border-radius: 1px; }
+.atlas-msg { max-width: 92%; }
+.atlas-msg.from-atlas { align-self: flex-start; }
+.atlas-msg.from-user { align-self: flex-end; }
+.from-atlas p { background: rgba(124,58,237,0.15); border: 1px solid rgba(124,58,237,0.18); border-radius: 10px 10px 10px 2px; padding: 8px 10px; font-size: 11px; line-height: 1.55; color: rgba(255,255,255,0.82); }
+.from-user p { background: rgba(0,229,255,0.08); border: 1px solid rgba(0,229,255,0.18); border-radius: 10px 10px 2px 10px; padding: 8px 10px; font-size: 11px; line-height: 1.55; color: rgba(255,255,255,0.82); }
+#atlas-quick { padding: 0 12px 10px; display: flex; flex-wrap: wrap; gap: 5px; }
+.quick-q { padding: 3px 9px; border-radius: 6px; background: rgba(124,58,237,0.08); border: 1px solid rgba(124,58,237,0.2); font-size: 9px; color: rgba(255,255,255,0.55); cursor: pointer; transition: all 0.15s; }
+.quick-q:hover { background: rgba(124,58,237,0.22); color: rgba(255,255,255,0.9); border-color: rgba(124,58,237,0.4); }
+#atlas-input-row { padding: 8px 12px 10px; border-top: 1px solid rgba(255,255,255,0.05); display: flex; gap: 7px; }
+#atlas-input { flex: 1; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 7px 10px; color: #fff; font-size: 11px; outline: none; font-family: inherit; transition: border-color 0.2s; }
+#atlas-input:focus { border-color: rgba(124,58,237,0.45); }
+#atlas-input::placeholder { color: rgba(255,255,255,0.25); }
+#atlas-send { width: 30px; height: 30px; border-radius: 8px; background: rgba(124,58,237,0.25); border: 1px solid rgba(124,58,237,0.4); color: #C084FC; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; transition: all 0.15s; flex-shrink: 0; }
+#atlas-send:hover { background: rgba(124,58,247,0.4); }
+
+/* Mode indicator */
+#mode-indicator { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); padding: 7px 16px; border-radius: 20px; font-size: 11px; font-weight: 600; background: rgba(2,5,16,0.92); border: 1px solid rgba(255,255,255,0.1); backdrop-filter: blur(12px); transition: opacity 0.3s, transform 0.3s; opacity: 0; pointer-events: none; z-index: 20; white-space: nowrap; }
+#mode-indicator.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Toast */
+#toast { position: fixed; bottom: 120px; left: 50%; transform: translateX(-50%) translateY(6px); padding: 8px 16px; border-radius: 9px; font-size: 11px; font-weight: 600; background: rgba(2,5,16,0.95); border: 1px solid rgba(0,229,255,0.2); color: #00E5FF; backdrop-filter: blur(12px); transition: all 0.3s; opacity: 0; pointer-events: none; white-space: nowrap; z-index: 20; }
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Keyboard hints */
+#keyhints { position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%); display: flex; gap: 16px; opacity: 0.3; pointer-events: none; }
+#keyhints span { font-size: 8px; letter-spacing: 0.05em; color: rgba(255,255,255,0.8); }
+#keyhints kbd { display: inline-block; padding: 1px 5px; border: 1px solid rgba(255,255,255,0.3); border-radius: 3px; font-size: 8px; font-family: inherit; margin-right: 4px; }
+
+/* Accessibility */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+@media (prefers-contrast: more) { .node-label .title { color: #fff; text-shadow: none; } #dashboard { border-color: #00E5FF; } }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="3D visualization of a network request journey through CDN, Load Balancer, API, Cache and Database. Use keyboard shortcuts 1, 2, 3 to run simulations."></canvas>
+<div id="labels" role="presentation" aria-hidden="true"></div>
+
+<div id="title">
+  <h1>Request Journey</h1>
+  <p>Cosmic Infrastructure</p>
+</div>
+
+<div id="dashboard" role="complementary" aria-label="Live system metrics">
+  <h3>◈ Live Metrics</h3>
+  <div class="metric">
+    <div class="metric-row"><span class="metric-label">Requests</span><span class="metric-value cyan" id="m-req">1,245</span></div>
+    <div class="metric-bar"><div class="metric-bar-fill" id="b-req" style="width:62%;background:#00E5FF;"></div></div>
+  </div>
+  <div class="metric">
+    <div class="metric-row"><span class="metric-label">Latency</span><span class="metric-value yellow" id="m-lat">43ms</span></div>
+    <div class="metric-bar"><div class="metric-bar-fill" id="b-lat" style="width:22%;background:#FFD166;"></div></div>
+  </div>
+  <div class="metric">
+    <div class="metric-row"><span class="metric-label">Cache Hit Rate</span><span class="metric-value green" id="m-cache">82%</span></div>
+    <div class="metric-bar"><div class="metric-bar-fill" id="b-cache" style="width:82%;background:#00FFB3;"></div></div>
+  </div>
+  <div class="metric">
+    <div class="metric-row"><span class="metric-label">Throughput</span><span class="metric-value purple" id="m-tput">560 req/s</span></div>
+    <div class="metric-bar"><div class="metric-bar-fill" id="b-tput" style="width:56%;background:#A855F7;"></div></div>
+  </div>
+</div>
+
+<div id="mode-indicator" role="status"></div>
+
+<div id="info-panel" role="dialog" aria-modal="true" aria-labelledby="info-panel-title" aria-hidden="true">
+  <div id="info-panel-header">
+    <span id="info-panel-title">Component</span>
+    <button id="info-close" aria-label="Close info panel">✕</button>
+  </div>
+  <div id="info-body"></div>
+</div>
+
+<div id="controls" role="toolbar" aria-label="Simulation controls">
+  <div>
+    <button class="ctrl-btn hit" id="btn-hit" aria-label="Simulate cache hit (key 1)">⚡ Cache Hit</button>
+    <span class="key-hint">press 1</span>
+  </div>
+  <div>
+    <button class="ctrl-btn miss" id="btn-miss" aria-label="Simulate cache miss (key 2)">💾 Cache Miss</button>
+    <span class="key-hint">press 2</span>
+  </div>
+  <div class="ctrl-divider"></div>
+  <div>
+    <button class="ctrl-btn fail" id="btn-fail" aria-label="Simulate database failure (key 3)">⚠ DB Failure</button>
+    <span class="key-hint">press 3</span>
+  </div>
+  <div class="ctrl-divider"></div>
+  <div>
+    <button class="ctrl-btn auto-btn" id="btn-auto" aria-label="Toggle auto simulation (key A)">▶ Auto</button>
+    <span class="key-hint">press A</span>
+  </div>
+</div>
+
+<div id="atlas" role="complementary" aria-label="Atlas AI systems mentor">
+  <div id="atlas-header" role="button" tabindex="0" aria-expanded="false" aria-controls="atlas-body">
+    <div class="atlas-orb" aria-hidden="true"></div>
+    <div id="atlas-meta">
+      <h4>Atlas</h4>
+      <p>AI Systems Mentor • Ask me anything</p>
+    </div>
+    <span id="atlas-chevron" aria-hidden="true">▾</span>
+  </div>
+  <div id="atlas-body" aria-hidden="true">
+    <div id="atlas-msgs" role="log" aria-live="polite" aria-label="Conversation with Atlas">
+      <div class="atlas-msg from-atlas"><p>Hey! I'm <strong>Atlas</strong> — your systems design mentor. Click any node to explore it, or ask me about distributed systems. ✦</p></div>
+    </div>
+    <div id="atlas-quick" aria-label="Quick questions">
+      <button class="quick-q" data-q="Why do we need a CDN?">CDN?</button>
+      <button class="quick-q" data-q="How does caching work?">Caching?</button>
+      <button class="quick-q" data-q="What does a load balancer do?">Load balancer?</button>
+      <button class="quick-q" data-q="How would Netflix scale this architecture?">Netflix scale?</button>
+      <button class="quick-q" data-q="What happens if the database goes down?">DB failure?</button>
+      <button class="quick-q" data-q="Design Twitter's architecture">Design Twitter?</button>
+    </div>
+    <div id="atlas-input-row">
+      <input id="atlas-input" type="text" placeholder="Ask about system design..." aria-label="Type a question for Atlas" autocomplete="off">
+      <button id="atlas-send" aria-label="Send question to Atlas">↑</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="alert" aria-live="assertive"></div>
+<div class="sr-only" role="status" id="sr-live" aria-live="polite"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ============================================================
+   REQUEST JOURNEY — COSMIC INFRASTRUCTURE
+   ============================================================ */
+
+// ── Renderer ────────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x020510, 0.018);
+
+// ── Camera — starts pulled back for fly-in ───────────────────
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 400);
+const CAM_INTRO_Z = 46, CAM_INTRO_Y = 10;
+const CAM_TARGET_Z = 19, CAM_TARGET_Y = 1;
+camera.position.set(0, CAM_INTRO_Y, CAM_INTRO_Z);
+camera.lookAt(0, 0.5, 0);
+
+let introFraction = 0;          // 0 → 1 over ~2.8 s
+const INTRO_DURATION = 2.8;
+
+// ── Lighting ─────────────────────────────────────────────────
+scene.add(new THREE.AmbientLight(0x080820, 2.2));
+const dirLight = new THREE.DirectionalLight(0x2244aa, 0.6);
+dirLight.position.set(5, 10, 5);
+scene.add(dirLight);
+
+// ── Deep Space Environment ───────────────────────────────────
+// Three parallax star layers (far / mid / near)
+const starLayers = [];
+
+function buildStarLayer(count, rMin, rMax, pointSize, opacity, speedFactor) {
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi   = Math.acos(2 * Math.random() - 1);
+    const r     = rMin + Math.random() * (rMax - rMin);
+    pos[i*3]   = r * Math.sin(phi) * Math.cos(theta);
+    pos[i*3+1] = r * Math.sin(phi) * Math.sin(theta);
+    pos[i*3+2] = r * Math.cos(phi);
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({
+    color: 0xffffff, size: pointSize,
+    transparent: true, opacity,
+    sizeAttenuation: true,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.userData.speed = speedFactor;
+  scene.add(pts);
+  starLayers.push(pts);
+}
+
+// Far stars — dense, tiny, barely drift
+buildStarLayer(5000, 130, 240, 0.12, 0.55, 0.0012);
+// Mid stars — medium, slight drift
+buildStarLayer(2200, 70, 130, 0.18, 0.45, 0.003);
+// Near stars — fewer, larger, most visible parallax
+buildStarLayer(600, 35, 70, 0.28, 0.35, 0.007);
+
+// ── Nebula Clouds ─────────────────────────────────────────────
+// Each cloud is 2–3 overlapping particle systems for volume
+const nebulaDefs = [
+  // [x, y, z, spread, count, color, opacity, size]
+  [  5,  4, -28, 22, 900,  0x3b0764, 0.10, 0.55 ],   // deep violet top-right
+  [ -9,  1, -35, 18, 700,  0x0c2461, 0.09, 0.50 ],   // midnight blue left
+  [  2, -4, -22, 15, 600,  0x1a0a4a, 0.11, 0.45 ],   // indigo center-bottom
+  [  8, -6, -18, 12, 500,  0x003344, 0.08, 0.40 ],   // teal right-bottom
+  [ -4,  8, -40, 20, 500,  0x2d0547, 0.07, 0.60 ],   // violet top-left far
+  [  0,  2, -50, 30, 800,  0x0a0030, 0.06, 0.70 ],   // deep background haze
+];
+
+const nebulaGroups = [];
+nebulaDefs.forEach(([nx, ny, nz, spread, count, color, opacity, size]) => {
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    // Gaussian-ish distribution via sum of uniforms
+    const gx = (Math.random() + Math.random() + Math.random() - 1.5) * spread;
+    const gy = (Math.random() + Math.random() + Math.random() - 1.5) * spread * 0.6;
+    const gz = (Math.random() + Math.random() + Math.random() - 1.5) * spread * 0.4;
+    pos[i*3]   = gx;
+    pos[i*3+1] = gy;
+    pos[i*3+2] = gz;
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({
+    color, size,
+    transparent: true, opacity,
+    sizeAttenuation: true,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.position.set(nx, ny, nz);
+  pts.userData.driftSpeed  = 0.0004 + Math.random() * 0.0003;
+  pts.userData.driftOffset = Math.random() * Math.PI * 2;
+  scene.add(pts);
+  nebulaGroups.push(pts);
+});
+
+// ── Cosmic Dust ───────────────────────────────────────────────
+// Fine particles scattered near the camera for atmospheric depth
+(function buildDust() {
+  const count = 350;
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    pos[i*3]   = (Math.random() - 0.5) * 40;
+    pos[i*3+1] = (Math.random() - 0.5) * 30;
+    pos[i*3+2] = (Math.random() - 0.5) * 20 - 5;
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({
+    color: 0x8899cc, size: 0.06,
+    transparent: true, opacity: 0.18,
+    sizeAttenuation: true,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.userData.speed = 0.018;
+  scene.add(pts);
+  starLayers.push(pts); // reuse same rotation logic
+})();
+
+// ── Node Definitions ─────────────────────────────────────────
+const NODE_DEFS = {
+  user:  { pos:[0, 7.5, 0],    col:0x00E5FF, glowHex:'#00E5FF', label:'User',         sub:'',             shape:'sphere',       r:0.52, pulseMult:1.4 },
+  cdn:   { pos:[0, 4.2, 0],    col:0x00CFFF, glowHex:'#00CFFF', label:'CDN',          sub:'Edge Network', shape:'icosahedron',  r:0.58, pulseMult:1.0 },
+  lb:    { pos:[0, 1.0, 0],    col:0x7C3AED, glowHex:'#7C3AED', label:'Load Balancer',sub:'',             shape:'torus',        r:0.6,  pulseMult:1.0 },
+  api:   { pos:[0,-2.2, 0],    col:0xA855F7, glowHex:'#A855F7', label:'API Service',  sub:'',             shape:'octahedron',   r:0.65, pulseMult:1.2 },
+  cache: { pos:[-3.8,-5.8, 0], col:0x00FFB3, glowHex:'#00FFB3', label:'Redis Cache',  sub:'',             shape:'box',          r:0.52, pulseMult:1.6 },
+  db:    { pos:[ 3.8,-5.8, 0], col:0x22C55E, glowHex:'#22C55E', label:'PostgreSQL',   sub:'Database',     shape:'sphere',       r:0.92, pulseMult:0.7 },
+};
+
+const NODE_INFO = {
+  user:  { what:'The client — a browser, mobile app, or API consumer — initiating every interaction.', why:'All distributed systems start here. Understanding user behavior shapes every architectural decision.', fail:'Poor network coverage or client bugs. Solved with retry logic, offline-first design, and progressive web apps.', who:['Chrome','Safari','iOS','Android'] },
+  cdn:   { what:'A globally distributed caching layer that serves content from edge locations near users.', why:'Cuts latency by 200ms+ by serving from the nearest city instead of a distant data center. Handles DDoS at scale.', fail:'A major CDN outage (see Fastly 2021) can take down thousands of sites simultaneously. Use multi-CDN for critical services.', who:['Cloudflare','Fastly','Akamai','AWS CloudFront'] },
+  lb:    { what:'Routes incoming traffic across server instances using algorithms like Round Robin or Least Connections.', why:'No single server becomes a bottleneck. Enables horizontal scaling — add more servers, not bigger ones.', fail:'Deploy load balancers in active-active HA pairs. A single LB is itself a single point of failure.', who:['AWS ALB','NGINX','HAProxy','Envoy'] },
+  api:   { what:'Application server handling business logic, auth, validation, and data orchestration.', why:'Decouples frontend from data. Enforces security boundaries. Enables independent scaling of business logic.', fail:'Circuit breakers (Hystrix) and rate limiting prevent cascading failures when downstream services degrade.', who:['Express','FastAPI','Spring Boot','Rails'] },
+  cache: { what:'In-memory key-value store holding frequently accessed data at sub-millisecond speeds.', why:'Eliminates redundant database queries. Redis reads in <1ms vs 10-100ms for PostgreSQL. Transforms scalability.', fail:'"Cache stampede" — when cache expires, thousands of requests hit the DB simultaneously. Use probabilistic early expiration.', who:['Redis','Memcached','DynamoDB DAX','Dragonfly'] },
+  db:    { what:'Persistent, ACID-compliant relational storage — the authoritative source of truth for all application data.', why:'Some data must be durably stored and queryable in complex ways. Databases provide consistency guarantees nothing else can.', fail:'Use read replicas for read-heavy workloads, synchronous replication for zero data loss, and automated failover clusters.', who:['PostgreSQL','MySQL','CockroachDB','Spanner'] },
+};
+
+// ── Build Nodes ───────────────────────────────────────────────
+const meshes = {}, glowMeshes = {}, lights = {}, basePositions = {};
+
+Object.entries(NODE_DEFS).forEach(([id, d]) => {
+  const posVec = new THREE.Vector3(...d.pos);
+  basePositions[id] = posVec.clone();
+
+  let geo;
+  if      (d.shape === 'sphere')      geo = new THREE.SphereGeometry(d.r, 48, 48);
+  else if (d.shape === 'icosahedron') geo = new THREE.IcosahedronGeometry(d.r, 2);
+  else if (d.shape === 'torus')       geo = new THREE.TorusGeometry(d.r, 0.2, 24, 96);
+  else if (d.shape === 'octahedron')  geo = new THREE.OctahedronGeometry(d.r, 0);
+  else if (d.shape === 'box')         geo = new THREE.BoxGeometry(d.r*1.5, d.r*1.5, d.r*1.5);
+
+  const mat = new THREE.MeshStandardMaterial({
+    color: d.col, emissive: d.col, emissiveIntensity: 0.38,
+    roughness: 0.2, metalness: 0.9, transparent: true, opacity: 0.97,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.copy(posVec);
+  mesh.userData.id = id;
+  scene.add(mesh);
+  meshes[id] = mesh;
+
+  // DB gets a thin ring to communicate "planetary / source of truth"
+  if (id === 'db') {
+    const ringGeo = new THREE.TorusGeometry(d.r * 1.85, 0.055, 8, 80);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x22C55E, transparent: true, opacity: 0.28,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = Math.PI * 0.28;
+    mesh.add(ring);
+
+    // Second outer ring
+    const ring2Geo = new THREE.TorusGeometry(d.r * 2.5, 0.03, 6, 80);
+    const ring2 = new THREE.Mesh(ring2Geo, new THREE.MeshBasicMaterial({
+      color: 0x22C55E, transparent: true, opacity: 0.12,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    ring2.rotation.x = Math.PI * 0.18;
+    ring2.rotation.z = 0.4;
+    mesh.add(ring2);
+  }
+
+  // Soft glow halo — two layers for more volume
+  const glowGeo = new THREE.SphereGeometry(d.r * 2.6, 16, 16);
+  const glowMat = new THREE.MeshBasicMaterial({
+    color: d.col, transparent: true, opacity: 0.038,
+    side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const glow = new THREE.Mesh(glowGeo, glowMat);
+  glow.position.copy(posVec);
+  scene.add(glow);
+  glowMeshes[id] = glow;
+
+  const glow2Geo = new THREE.SphereGeometry(d.r * 4.5, 12, 12);
+  const glow2 = new THREE.Mesh(glow2Geo, new THREE.MeshBasicMaterial({
+    color: d.col, transparent: true, opacity: 0.012,
+    side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  glow2.position.copy(posVec);
+  scene.add(glow2);
+
+  const pl = new THREE.PointLight(d.col, 1.6, 8);
+  pl.position.copy(posVec);
+  scene.add(pl);
+  lights[id] = pl;
+});
+
+// ── Connection Lines ──────────────────────────────────────────
+const EDGES = [['user','cdn'],['cdn','lb'],['lb','api'],['api','cache'],['api','db']];
+const curves = {};
+
+EDGES.forEach(([a, b]) => {
+  const from = basePositions[a], to = basePositions[b];
+  const mid  = from.clone().lerp(to, 0.5).addScalar((Math.random()-0.5) * 0.3);
+  const curve = new THREE.QuadraticBezierCurve3(from, mid, to);
+  curves[`${a}>${b}`] = curve;
+  curves[`${b}>${a}`] = new THREE.QuadraticBezierCurve3(to, mid, from);
+
+  const pts = curve.getPoints(50);
+  const geo = new THREE.BufferGeometry().setFromPoints(pts);
+  // Gradient effect: two overlapping lines (dim base + slightly brighter)
+  scene.add(new THREE.Line(geo, new THREE.LineBasicMaterial({
+    color: 0x0d1833, transparent: true, opacity: 0.55,
+  })));
+  scene.add(new THREE.Line(geo, new THREE.LineBasicMaterial({
+    color: 0x1a3060, transparent: true, opacity: 0.18,
+    blending: THREE.AdditiveBlending,
+  })));
+});
+
+// ── HTML Labels ───────────────────────────────────────────────
+const labelDiv = document.getElementById('labels');
+const labelEls = {};
+Object.entries(NODE_DEFS).forEach(([id, d]) => {
+  const el = document.createElement('div');
+  el.className = 'node-label';
+  el.innerHTML = `<div class="title">${d.label}</div>${d.sub ? `<div class="sub">${d.sub}</div>` : ''}`;
+  labelDiv.appendChild(el);
+  labelEls[id] = el;
+});
+
+// ── Packet Pool (user-triggered) ──────────────────────────────
+// Packets use additive blending for a glowing, energetic look
+const POOL = Array.from({ length: 8 }, () => {
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.13, 12, 12),
+    new THREE.MeshBasicMaterial({
+      color: 0x00E5FF,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true, opacity: 1.0,
+    })
+  );
+  mesh.visible = false;
+  scene.add(mesh);
+
+  // Trail: Points with additive blending
+  const TRAIL_LEN = 22;
+  const trailGeo = new THREE.BufferGeometry();
+  trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_LEN * 3), 3));
+  const trail = new THREE.Points(trailGeo, new THREE.PointsMaterial({
+    color: 0x00E5FF, size: 0.08,
+    transparent: true, opacity: 0.6,
+    sizeAttenuation: true,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  trail.visible = false;
+  scene.add(trail);
+
+  // Bright core halo (tiny additive sphere behind main)
+  const coreMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 8, 8),
+    new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true, opacity: 0.15,
+    })
+  );
+  coreMesh.visible = false;
+  scene.add(coreMesh);
+
+  return { mesh, trail, coreMesh, history: [], free: true, TRAIL_LEN };
+});
+
+function acquirePacket() { return POOL.find(p => p.free) || POOL[0]; }
+
+function firePacket(fromId, toId, durationMs, colorHex, onArrive, onDone) {
+  const key = `${fromId}>${toId}`;
+  const curve = curves[key] || (() => {
+    const f = basePositions[fromId], t = basePositions[toId];
+    const m = f.clone().lerp(t, 0.5);
+    return new THREE.QuadraticBezierCurve3(f, m, t);
+  })();
+
+  const pkt = acquirePacket();
+  pkt.free = false;
+  pkt.history = [];
+  pkt.mesh.material.color.set(colorHex);
+  pkt.trail.material.color.set(colorHex);
+  pkt.coreMesh.material.color.set(colorHex);
+  pkt.mesh.visible = true;
+  pkt.trail.visible = true;
+  pkt.coreMesh.visible = true;
+
+  const t0 = performance.now();
+  (function tick() {
+    const raw = Math.min((performance.now() - t0) / durationMs, 1);
+    const eased = raw < 0.5 ? 2*raw*raw : -1+(4-2*raw)*raw;
+    const pt = curve.getPoint(eased);
+    pkt.mesh.position.copy(pt);
+    pkt.coreMesh.position.copy(pt);
+    pkt.history.unshift(pt.clone());
+    if (pkt.history.length > pkt.TRAIL_LEN) pkt.history.pop();
+
+    const arr = pkt.trail.geometry.attributes.position.array;
+    for (let i = 0; i < pkt.TRAIL_LEN; i++) {
+      const h = pkt.history[i] || pt;
+      arr[i*3]=h.x; arr[i*3+1]=h.y; arr[i*3+2]=h.z;
+    }
+    pkt.trail.geometry.attributes.position.needsUpdate = true;
+    pkt.trail.material.opacity = 0.6 * (1 - raw * 0.35);
+    pkt.coreMesh.material.opacity = 0.18 * (1 - raw * 0.5);
+
+    if (raw < 1) { requestAnimationFrame(tick); }
+    else {
+      pkt.mesh.visible = false;
+      pkt.trail.visible = false;
+      pkt.coreMesh.visible = false;
+      pkt.free = true;
+      if (onArrive) onArrive();
+      if (onDone) setTimeout(onDone, 60);
+    }
+  })();
+}
+
+// ── Ambient Packet System — always-on background traffic ──────
+// Small, dim packets that cycle continuously regardless of user action.
+// They use a separate pool so they never block user-triggered packets.
+const AMBIENT_POOL = Array.from({ length: 5 }, () => {
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.07, 8, 8),
+    new THREE.MeshBasicMaterial({
+      color: 0x00aaff,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true, opacity: 0.35,
+    })
+  );
+  mesh.visible = false;
+  scene.add(mesh);
+
+  const TRAIL_LEN = 12;
+  const trailGeo = new THREE.BufferGeometry();
+  trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_LEN * 3), 3));
+  const trail = new THREE.Points(trailGeo, new THREE.PointsMaterial({
+    color: 0x0066cc, size: 0.045,
+    transparent: true, opacity: 0.25,
+    sizeAttenuation: true,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  trail.visible = false;
+  scene.add(trail);
+
+  return { mesh, trail, history: [], free: true, TRAIL_LEN };
+});
+
+function acquireAmbient() { return AMBIENT_POOL.find(p => p.free) || null; }
+
+function fireAmbientPacket(fromId, toId, durationMs, onDone) {
+  const key = `${fromId}>${toId}`;
+  const curve = curves[key];
+  if (!curve) { if (onDone) onDone(); return; }
+
+  const pkt = acquireAmbient();
+  if (!pkt) { if (onDone) setTimeout(onDone, durationMs); return; }
+
+  pkt.free = false;
+  pkt.history = [];
+  pkt.mesh.visible = true;
+  pkt.trail.visible = true;
+
+  const t0 = performance.now();
+  (function tick() {
+    const raw = Math.min((performance.now() - t0) / durationMs, 1);
+    const eased = raw < 0.5 ? 2*raw*raw : -1+(4-2*raw)*raw;
+    const pt = curve.getPoint(eased);
+    pkt.mesh.position.copy(pt);
+    pkt.history.unshift(pt.clone());
+    if (pkt.history.length > pkt.TRAIL_LEN) pkt.history.pop();
+
+    const arr = pkt.trail.geometry.attributes.position.array;
+    for (let i = 0; i < pkt.TRAIL_LEN; i++) {
+      const h = pkt.history[i] || pt;
+      arr[i*3]=h.x; arr[i*3+1]=h.y; arr[i*3+2]=h.z;
+    }
+    pkt.trail.geometry.attributes.position.needsUpdate = true;
+    pkt.trail.material.opacity = 0.22 * (1 - raw * 0.3);
+
+    if (raw < 1) { requestAnimationFrame(tick); }
+    else {
+      pkt.mesh.visible = false;
+      pkt.trail.visible = false;
+      pkt.free = true;
+      if (onDone) setTimeout(onDone, 40);
+    }
+  })();
+}
+
+// Ambient route: full cache hit path, looping with slight random delay
+const AMBIENT_ROUTES = {
+  hit: [
+    { from:'user', to:'cdn',   ms: 820 },
+    { from:'cdn',  to:'lb',    ms: 680 },
+    { from:'lb',   to:'api',   ms: 640 },
+    { from:'api',  to:'cache', ms: 560 },
+    { from:'cache',to:'api',   ms: 460 },
+    { from:'api',  to:'lb',    ms: 520 },
+    { from:'lb',   to:'cdn',   ms: 520 },
+    { from:'cdn',  to:'user',  ms: 680 },
+  ],
+  miss: [
+    { from:'user', to:'cdn',   ms: 820 },
+    { from:'cdn',  to:'lb',    ms: 680 },
+    { from:'lb',   to:'api',   ms: 640 },
+    { from:'api',  to:'cache', ms: 560 },
+    { from:'cache',to:'api',   ms: 460 },
+    { from:'api',  to:'db',    ms: 980 },
+    { from:'db',   to:'api',   ms:1100 },
+    { from:'api',  to:'lb',    ms: 520 },
+    { from:'lb',   to:'cdn',   ms: 520 },
+    { from:'cdn',  to:'user',  ms: 680 },
+  ],
+};
+
+function runAmbientRoute(routeKey, startIdx) {
+  const route = AMBIENT_ROUTES[routeKey];
+  if (startIdx >= route.length) {
+    // Loop with random gap
+    const gap = 300 + Math.random() * 600;
+    setTimeout(() => {
+      const next = Math.random() > 0.3 ? 'hit' : 'miss';
+      runAmbientRoute(next, 0);
+    }, gap);
+    return;
+  }
+  const step = route[startIdx];
+  fireAmbientPacket(step.from, step.to, step.ms, () => {
+    runAmbientRoute(routeKey, startIdx + 1);
+  });
+}
+
+// Launch 3 staggered ambient streams
+setTimeout(() => runAmbientRoute('hit', 0), 400);
+setTimeout(() => runAmbientRoute('miss', 3), 1600);
+setTimeout(() => runAmbientRoute('hit', 2), 2800);
+
+// ── Sequences (user-triggered) ────────────────────────────────
+let simRunning = false;
+
+function runSeq(steps, i = 0) {
+  if (i >= steps.length) { simRunning = false; return; }
+  simRunning = true;
+  const s = steps[i];
+  firePacket(s.from, s.to, s.ms, s.col, s.arrive, () => runSeq(steps, i + 1));
+}
+
+const SEQS = {
+  hit: [
+    { from:'user',  to:'cdn',   ms:580, col:'#00E5FF' },
+    { from:'cdn',   to:'lb',    ms:480, col:'#00E5FF' },
+    { from:'lb',    to:'api',   ms:460, col:'#00E5FF' },
+    { from:'api',   to:'cache', ms:400, col:'#00FFB3', arrive:()=>{ flash('cache','#00FFB3',2.5); } },
+    { from:'cache', to:'api',   ms:320, col:'#00FFB3' },
+    { from:'api',   to:'lb',    ms:380, col:'#00FFB3' },
+    { from:'lb',    to:'cdn',   ms:380, col:'#00FFB3' },
+    { from:'cdn',   to:'user',  ms:480, col:'#00FFB3', arrive:()=>{ setMetric('m-lat','12ms','green','b-lat',8,'#00FFB3'); toast('⚡ Cache Hit — 12ms response','#00FFB3'); } },
+  ],
+  miss: [
+    { from:'user',  to:'cdn',   ms:580, col:'#00E5FF' },
+    { from:'cdn',   to:'lb',    ms:480, col:'#00E5FF' },
+    { from:'lb',    to:'api',   ms:460, col:'#00E5FF' },
+    { from:'api',   to:'cache', ms:400, col:'#FFD166', arrive:()=>{ flash('cache','#FFD166',1.8); } },
+    { from:'cache', to:'api',   ms:320, col:'#FF8C00' },
+    { from:'api',   to:'db',    ms:700, col:'#FFD166', arrive:()=>{ flash('db','#22C55E',2.2); } },
+    { from:'db',    to:'api',   ms:820, col:'#22C55E' },
+    { from:'api',   to:'lb',    ms:380, col:'#22C55E' },
+    { from:'lb',    to:'cdn',   ms:380, col:'#22C55E' },
+    { from:'cdn',   to:'user',  ms:480, col:'#22C55E', arrive:()=>{ setMetric('m-lat','143ms','yellow','b-lat',58,'#FFD166'); toast('💾 Cache Miss — 143ms (DB query)','#FFD166'); } },
+  ],
+};
+
+// ── Flash node ────────────────────────────────────────────────
+function flash(id, colorHex, intensity) {
+  const m = meshes[id], l = lights[id];
+  const origEI = m.material.emissiveIntensity, origLI = l.intensity;
+  m.material.emissive.set(colorHex);
+  m.material.emissiveIntensity = intensity;
+  l.intensity = intensity * 3;
+  setTimeout(() => {
+    m.material.emissive.setHex(NODE_DEFS[id].col);
+    m.material.emissiveIntensity = origEI;
+    l.intensity = origLI;
+  }, 500);
+}
+
+// ── Failure simulation ────────────────────────────────────────
+function triggerFailure() {
+  if (simRunning) return;
+  simRunning = true;
+  showMode('⚠ Database Failure — Outage Simulation','#FF5A5F');
+
+  const dbMesh = meshes['db'];
+  const dbLight = lights['db'];
+  const origCol = dbMesh.material.color.getHex();
+
+  dbMesh.material.color.set('#FF5A5F');
+  dbMesh.material.emissive.set('#FF5A5F');
+  dbLight.color.set('#FF5A5F');
+  dbLight.intensity = 5;
+
+  const failSteps = [
+    { from:'user', to:'cdn', ms:550, col:'#FF5A5F' },
+    { from:'cdn',  to:'lb',  ms:450, col:'#FF5A5F' },
+    { from:'lb',   to:'api', ms:420, col:'#FF5A5F' },
+    { from:'api',  to:'db',  ms:650, col:'#FF5A5F', arrive:()=>{
+      setMetric('m-lat','TIMEOUT','red','b-lat',100,'#FF5A5F');
+      toast('⚠ Connection timeout — DB unreachable','#FF5A5F');
+      setTimeout(() => {
+        dbMesh.material.color.setHex(origCol);
+        dbMesh.material.emissive.setHex(NODE_DEFS['db'].col);
+        dbLight.color.setHex(NODE_DEFS['db'].col);
+        dbLight.intensity = 1.6;
+        simRunning = false;
+        setTimeout(() => {
+          setMetric('m-lat','43ms','yellow','b-lat',22,'#FFD166');
+          toast('System recovered. Consider adding read replicas + failover.','#A855F7');
+        }, 800);
+      }, 2000);
+    }},
+  ];
+  runSeq(failSteps);
+}
+
+// ── Metrics ───────────────────────────────────────────────────
+function setMetric(id, val, cls, barId, barW, barCol) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = val;
+  el.className = 'metric-value ' + cls;
+  if (barId) {
+    const bar = document.getElementById(barId);
+    bar.style.width = barW + '%';
+    bar.style.background = barCol;
+  }
+}
+
+let reqCount = 1245;
+setInterval(() => {
+  if (simRunning) return;
+  reqCount += Math.floor(Math.random() * 12) + 2;
+  document.getElementById('m-req').textContent = reqCount.toLocaleString();
+  const tput = 495 + Math.floor(Math.random() * 120);
+  document.getElementById('m-tput').textContent = tput + ' req/s';
+  document.getElementById('b-tput').style.width = Math.min(tput / 10, 100) + '%';
+  const hr = 77 + Math.floor(Math.random() * 10);
+  document.getElementById('m-cache').textContent = hr + '%';
+  document.getElementById('b-cache').style.width = hr + '%';
+}, 1800);
+
+// ── Toast ─────────────────────────────────────────────────────
+let toastTimer;
+function toast(msg, col = '#00E5FF') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.color = col;
+  el.style.borderColor = col + '55';
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3500);
+}
+
+// ── Mode indicator ────────────────────────────────────────────
+let modeTimer;
+function showMode(txt, col = '#00E5FF') {
+  const el = document.getElementById('mode-indicator');
+  el.textContent = txt;
+  el.style.color = col;
+  el.style.borderColor = col + '44';
+  el.classList.add('show');
+  clearTimeout(modeTimer);
+  modeTimer = setTimeout(() => el.classList.remove('show'), 2500);
+}
+
+// ── Info Panel ────────────────────────────────────────────────
+const infoPanel = document.getElementById('info-panel');
+function showInfo(id) {
+  const d = NODE_DEFS[id], info = NODE_INFO[id];
+  document.getElementById('info-panel-title').textContent = d.label;
+  document.getElementById('info-panel-title').style.color = d.glowHex;
+  document.getElementById('info-body').innerHTML = `
+    <div class="info-sec"><h4>What is this?</h4><p>${info.what}</p></div>
+    <div class="info-sec"><h4>Why does it exist?</h4><p>${info.why}</p></div>
+    <div class="info-sec"><h4>What if it fails?</h4><p>${info.fail}</p></div>
+    <div class="info-sec"><h4>Who uses it</h4>
+      <div class="tags">${info.who.map(w=>`<span class="tag">${w}</span>`).join('')}</div>
+    </div>`;
+  infoPanel.classList.add('visible');
+  infoPanel.setAttribute('aria-hidden','false');
+  document.getElementById('sr-live').textContent = `Showing info for ${d.label}`;
+}
+document.getElementById('info-close').addEventListener('click', () => {
+  infoPanel.classList.remove('visible');
+  infoPanel.setAttribute('aria-hidden','true');
+});
+
+// ── Raycaster ─────────────────────────────────────────────────
+const raycaster = new THREE.Raycaster();
+const mouse2 = new THREE.Vector2();
+const clickables = Object.values(meshes);
+
+canvas.addEventListener('click', e => {
+  mouse2.x = (e.clientX / window.innerWidth) * 2 - 1;
+  mouse2.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(mouse2, camera);
+  const hits = raycaster.intersectObjects(clickables, true);
+  if (hits.length) {
+    const id = hits[0].object.userData.id || hits[0].object.parent?.userData?.id;
+    if (id) showInfo(id);
+  }
+});
+
+canvas.style.cursor = 'default';
+canvas.addEventListener('mousemove', e => {
+  mouse2.x = (e.clientX / window.innerWidth) * 2 - 1;
+  mouse2.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(mouse2, camera);
+  canvas.style.cursor = raycaster.intersectObjects(clickables).length ? 'pointer' : 'default';
+});
+
+// ── Atlas AI ──────────────────────────────────────────────────
+const KB = {
+  cdn: 'CDNs distribute your content across hundreds of edge PoPs globally. When someone in Tokyo requests your app, they get it from a nearby server — not your origin in Virginia — cutting 200ms+ of latency. Cloudflare alone serves ~20% of all internet traffic. Think of it as a photocopy machine for the internet: your origin makes one copy, CDN distributes millions.',
+  cach: 'Caching is storing the result of an expensive operation so you can return it instantly next time. Redis holds data in RAM: reads in <1ms vs 10–100ms for PostgreSQL. If your API receives 10,000 req/s and 90% ask for the same user profile, you do 1 DB query and serve 9,000 from cache. That\'s the power. Watch the simulation — see how much faster the green (cache hit) path is.',
+  load: 'Load balancers are smart traffic cops. Algorithms like Round Robin, Least Connections, or IP Hash spread requests across your server fleet so no single instance drowns. Netflix routes billions of streams through AWS ALBs across thousands of EC2 instances. Without one, your architecture has a hard ceiling on traffic.',
+  netflix: 'Netflix uses 1,000+ microservices. Their CDN (Open Connect) serves video from inside ISP data centers — they co-locate servers *inside* Comcast, AT&T, etc. Key stack: API Gateway → microservices (Java/Node) → Kafka for async events → Cassandra (writes) + MySQL (reads). They famously practiced chaos engineering: randomly killing production services to build resilience.',
+  twitter: 'Twitter\'s hardest problem: fan-out. When @BarackObama tweets, do you write to 130M followers\' timelines immediately (write fan-out) or compute it on read? Twitter uses a hybrid: precompute for normal users, lazy-load for celebrities. Key components: Tweets (MySQL+Blob store), Timelines (Redis), Search (Earlybird), Social graph (FlockDB).',
+  fail: 'Failure is inevitable at scale. The patterns: circuit breakers (stop hammering a failing service), bulkheads (isolate failures), retries with exponential backoff, fallbacks (serve stale cache when DB is down), and health checks that remove sick nodes automatically. Jeff Dean\'s latency tail problem: the slowest 1% of requests drag down the 99th percentile for everyone.',
+  api: 'APIs are contracts between systems. REST uses HTTP verbs + resources. GraphQL lets clients specify exactly what data they need. gRPC uses Protocol Buffers for blazing-fast binary serialization. The key value: frontend and backend can evolve independently. Twitter\'s API serves 300B requests/day. Good API design is one of the highest-leverage architectural decisions.',
+  db: 'Databases trade off between consistency and availability (CAP theorem). PostgreSQL prioritizes consistency — every read sees the latest write. For scale: read replicas handle 70-80% of traffic (mostly reads), while the primary handles writes. When you outgrow one machine: shard (split data by user ID range), or switch to distributed databases like CockroachDB or Spanner.',
+};
+
+function atlasReply(q) {
+  const lq = q.toLowerCase();
+  if (lq.match(/cdn|edge|cloudflare/)) return KB.cdn;
+  if (lq.match(/cach|redis|memcach/)) return KB.cach;
+  if (lq.match(/load.?balanc|lb|nginx|haprox/)) return KB.load;
+  if (lq.match(/netflix/)) return KB.netflix;
+  if (lq.match(/twitter|tweet/)) return KB.twitter;
+  if (lq.match(/fail|down|outage|crash|replac/)) return KB.fail;
+  if (lq.match(/api|rest|graphql|grpc/)) return KB.api;
+  if (lq.match(/database|db|postgres|sql|mysql/)) return KB.db;
+  if (lq.match(/hi|hello|hey|what.*(you|atlas)/)) return 'Hey! I\'m Atlas — your systems design guide. Explore the 3D scene by clicking nodes, or ask me about any component. I can explain CDNs, caching, APIs, databases, or walk you through how companies like Netflix and Twitter solve scale problems.';
+  if (lq.match(/scale|design|architect/)) return 'Great systems design question. The playbook: identify your bottleneck (usually DB), add caching above it, use read replicas to spread DB load, shard when you outgrow one machine, and use async queues (Kafka, SQS) to decouple bursty workloads. What specific system are you designing? I can walk through it concretely.';
+  return 'Interesting question. In distributed systems, the answer usually involves CAP theorem tradeoffs — consistency, availability, and partition tolerance (you can only guarantee two). The right architecture depends on your read/write ratio, latency SLOs, and scale. Ask me about a specific component or company (Netflix, Twitter, Uber) for a concrete deep-dive.';
+}
+
+function addMsg(text, isUser) {
+  const msgs = document.getElementById('atlas-msgs');
+  const div = document.createElement('div');
+  div.className = 'atlas-msg ' + (isUser ? 'from-user' : 'from-atlas');
+  div.innerHTML = `<p>${text}</p>`;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function sendToAtlas(q) {
+  if (!q.trim()) return;
+  if (!document.getElementById('atlas').classList.contains('open')) {
+    toggleAtlas(true);
+  }
+  addMsg(q, true);
+  document.getElementById('atlas-input').value = '';
+  setTimeout(() => addMsg(atlasReply(q), false), 650);
+}
+
+function toggleAtlas(forceOpen) {
+  const el = document.getElementById('atlas');
+  const open = forceOpen !== undefined ? forceOpen : !el.classList.contains('open');
+  el.classList.toggle('open', open);
+  document.getElementById('atlas-header').setAttribute('aria-expanded', open);
+  document.getElementById('atlas-body').setAttribute('aria-hidden', !open);
+}
+
+document.getElementById('atlas-header').addEventListener('click', () => toggleAtlas());
+document.getElementById('atlas-header').addEventListener('keydown', e => { if (e.key==='Enter'||e.key===' ') { e.preventDefault(); toggleAtlas(); } });
+document.getElementById('atlas-send').addEventListener('click', () => sendToAtlas(document.getElementById('atlas-input').value));
+document.getElementById('atlas-input').addEventListener('keydown', e => { if (e.key==='Enter') sendToAtlas(e.target.value); });
+document.querySelectorAll('.quick-q').forEach(b => b.addEventListener('click', () => sendToAtlas(b.dataset.q)));
+
+// ── Controls ──────────────────────────────────────────────────
+let autoMode = false, autoTimer = null;
+
+document.getElementById('btn-hit').addEventListener('click', () => {
+  if (simRunning) return;
+  showMode('⚡ Cache Hit Path','#00FFB3');
+  runSeq(SEQS.hit);
+});
+document.getElementById('btn-miss').addEventListener('click', () => {
+  if (simRunning) return;
+  showMode('💾 Cache Miss — Full DB Round-trip','#FFD166');
+  runSeq(SEQS.miss);
+});
+document.getElementById('btn-fail').addEventListener('click', triggerFailure);
+
+document.getElementById('btn-auto').addEventListener('click', () => {
+  autoMode = !autoMode;
+  document.getElementById('btn-auto').classList.toggle('active', autoMode);
+  document.getElementById('btn-auto').textContent = autoMode ? '⏸ Auto' : '▶ Auto';
+  if (autoMode) {
+    const go = () => {
+      if (!simRunning) {
+        Math.random() > 0.28 ? runSeq(SEQS.hit) : runSeq(SEQS.miss);
+      }
+    };
+    go();
+    autoTimer = setInterval(go, 3800);
+  } else {
+    clearInterval(autoTimer);
+  }
+});
+
+// ── Keyboard shortcuts ────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === '1') document.getElementById('btn-hit').click();
+  if (e.key === '2') document.getElementById('btn-miss').click();
+  if (e.key === '3') document.getElementById('btn-fail').click();
+  if (e.key === 'a' || e.key === 'A') document.getElementById('btn-auto').click();
+  if (e.key === 'Escape') { infoPanel.classList.remove('visible'); infoPanel.setAttribute('aria-hidden','true'); }
+});
+
+// ── Label projection ──────────────────────────────────────────
+const tmpV = new THREE.Vector3();
+function updateLabels() {
+  Object.entries(NODE_DEFS).forEach(([id, d]) => {
+    const mesh = meshes[id];
+    tmpV.copy(mesh.position);
+    tmpV.y -= d.r + 0.55;
+    tmpV.project(camera);
+    const x = (tmpV.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (-tmpV.y * 0.5 + 0.5) * window.innerHeight;
+    labelEls[id].style.left = x + 'px';
+    labelEls[id].style.top  = y + 'px';
+  });
+}
+
+// ── Animation Loop ────────────────────────────────────────────
+const clock = new THREE.Clock();
+let t = 0, camAngle = 0;
+
+// Smoothed camera state for organic drift
+let camX = 0, camY = CAM_TARGET_Y, camZ = CAM_TARGET_Z;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05); // clamp to avoid spiral on tab-unfocus
+  t += dt;
+  camAngle += dt * 0.055;
+
+  // ── Cinematic fly-in ───────────────────────────────────────
+  if (introFraction < 1) {
+    introFraction = Math.min(introFraction + dt / INTRO_DURATION, 1);
+  }
+  const introEase = introFraction < 1
+    ? 1 - Math.pow(1 - introFraction, 3)   // cubic ease-out
+    : 1;
+
+  // ── Organic multi-frequency camera drift ──────────────────
+  // Multiple overlapping sine waves give a natural, non-mechanical feel
+  const driftX = Math.sin(camAngle * 1.0) * 1.6
+               + Math.sin(camAngle * 2.7) * 0.35
+               + Math.sin(camAngle * 0.3) * 0.8;
+  const driftY = CAM_TARGET_Y
+               + Math.sin(camAngle * 0.4) * 0.28
+               + Math.cos(camAngle * 1.5) * 0.12;
+  const driftZ = CAM_TARGET_Z
+               + Math.cos(camAngle * 0.65) * 0.55
+               + Math.sin(camAngle * 1.2)  * 0.22;
+
+  // Smooth current toward target (exponential decay)
+  const smooth = 1 - Math.exp(-dt * 2.2);
+  camX += (driftX - camX) * smooth;
+  camY += (driftY - camY) * smooth;
+  camZ += (driftZ - camZ) * smooth;
+
+  // Apply intro lerp: blend from intro start to drifted target
+  camera.position.x = driftX * introEase;
+  camera.position.y = CAM_INTRO_Y + (camY - CAM_INTRO_Y) * introEase;
+  camera.position.z = CAM_INTRO_Z + (camZ - CAM_INTRO_Z) * introEase;
+  camera.lookAt(0, 0.5, 0);
+
+  // ── Parallax star rotation ─────────────────────────────────
+  // Each layer rotates at its own speed — creates depth illusion
+  starLayers.forEach(layer => {
+    layer.rotation.y += dt * layer.userData.speed;
+    layer.rotation.x += dt * layer.userData.speed * 0.3;
+  });
+
+  // ── Nebula drift ───────────────────────────────────────────
+  nebulaGroups.forEach(n => {
+    const s = n.userData.driftSpeed, o = n.userData.driftOffset;
+    n.rotation.y += s;
+    n.rotation.x  = Math.sin(t * 0.06 + o) * 0.04;
+    // Subtle opacity breath
+    n.material.opacity = n.material.opacity * 0.98 + (n.material.baseOpacity || n.material.opacity) * 0.02;
+  });
+
+  // ── Animate each node ──────────────────────────────────────
+  Object.entries(NODE_DEFS).forEach(([id, d]) => {
+    const m = meshes[id], g = glowMeshes[id], l = lights[id];
+    const base = basePositions[id];
+
+    // Shape-specific rotation
+    if      (d.shape === 'torus')       { m.rotation.y += dt * 1.2; m.rotation.x = Math.sin(t * 0.5) * 0.38; }
+    else if (d.shape === 'icosahedron') { m.rotation.y += dt * 0.65; m.rotation.z += dt * 0.18; }
+    else if (d.shape === 'octahedron')  { m.rotation.y += dt * 0.85; m.rotation.z += dt * 0.32; }
+    else if (d.shape === 'box')         { m.rotation.x += dt * 1.5; m.rotation.y += dt * 2.0; }
+    else if (id === 'db')               { m.rotation.y += dt * 0.18; } // slow, majestic
+
+    // Vertical float — each node has a unique frequency
+    const floatFreq = id === 'cache' ? 2.4 : id === 'user' ? 1.0 : 1.3 + base.x * 0.08;
+    const floatAmt  = id === 'user' ? 0.12 : (id === 'db' || id === 'cache') ? 0.045 : 0.065;
+    m.position.y = base.y + Math.sin(t * floatFreq + base.x * 0.4) * floatAmt;
+
+    // Emissive pulse — creates a breathing / heartbeat effect
+    const pulse = (Math.sin(t * 2.1 * d.pulseMult + base.y * 0.5) + 1) * 0.5;
+    m.material.emissiveIntensity = 0.25 + pulse * 0.3;
+    l.intensity = 1.0 + pulse * 1.8;
+
+    // Sync glows to node
+    g.position.copy(m.position);
+    g.material.opacity = 0.028 + pulse * 0.045;
+    g.scale.setScalar(1 + pulse * 0.07);
+    l.position.copy(m.position);
+  });
+
+  updateLabels();
+  renderer.render(scene, camera);
+}
+
+// ── Resize ────────────────────────────────────────────────────
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ── Boot ──────────────────────────────────────────────────────
+animate();
+setTimeout(() => {
+  document.getElementById('btn-auto').click();
+  toast('Click any node to explore it • Press 1, 2, 3 for simulations','#7C3AED');
+}, 1200);
+</script>
+</body>
+</html>
